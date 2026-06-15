@@ -1,6 +1,6 @@
 # purescript-hylograph-music
 
-[![Anscombe's Quartet Demo](../../site/lib-music/public/demo.jpeg)](/anscombe/)
+[![Anscombe's Quartet Demo](https://afcondon.github.io/purescript-hylograph-demos/thumbnails/music.jpg)](https://afcondon.github.io/purescript-hylograph-demos/music/)
 
 **Audio interpreter for Hylograph - Data Sonification and Accessibility**
 
