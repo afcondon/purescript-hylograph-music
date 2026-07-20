@@ -18,3 +18,4 @@ generated-docs/
 Thumbs.db
 
 # Spago lock (generated)
+.direnv/
