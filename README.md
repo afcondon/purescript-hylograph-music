@@ -1,14 +1,16 @@
 # purescript-hylograph-music
 
-**Audio interpreter for Hylograph - Data Sonification and Accessibility**
+**Audio interpreter for Hylograph - data sonification (proof of concept)**
 
 Live interactive demo can be seen as part of the [suite of Hylograph library demos](https://afcondon.github.io/purescript-hylograph-demos/). Click the screenshot below for **Anscombe's Quartet** sonified.
 
 [![Anscombe's Quartet Demo](https://afcondon.github.io/purescript-hylograph-demos/thumbnails/music.jpg)](https://afcondon.github.io/purescript-hylograph-demos/music/)
 
-## Vision
+## What this is
 
-This package explores data sonification by implementing an audio interpreter for the Hylograph tagless DSL. The same Hylograph code that creates visual charts can be interpreted as sound, making data accessible through hearing rather than sight.
+`interpretAudio` walks a HATS `Tree` and schedules one Web Audio note for each element in it, reading the element's attributes as sound: `time`, `pitch`, `duration`, `volume`, `timbre`. A `forEach` over data becomes a sequence of notes. It is a third interpreter of the same tree type the DOM and English interpreters read, with sound as its output.
+
+What is published and what is not: the interpreter exists and compiles, but nothing calls it yet. The Anscombe's Quartet demo linked above schedules its notes directly through this package's Web Audio bindings (`scheduleNote`) and draws its charts with Halogen SVG. It is a sonification of the data, not yet a HATS chart played by the audio interpreter.
 
 ## Installation
 
@@ -27,12 +29,9 @@ Data visualization is inherently visual, excluding:
 
 Audio provides an alternative modality for data comprehension. Just as a scatter plot reveals patterns spatially, a sonification can reveal patterns temporally and spectrally.
 
-### 2. Demonstrating Finally Tagless
+### 2. A tree is data, so it can be played
 
-This package proves that Hylograph's tagless architecture truly separates description from interpretation:
-- Same Hylograph program
-- Multiple interpreters: D3 (visual), English (text), WebAudio (sound)
-- No changes to user code
+A HATS tree describes what to build and leaves the how to an interpreter. The DOM interpreter turns it into SVG, the English interpreter into text, and this one into sound. (This package began against the earlier finally-tagless `SelectionM` API, which is what older versions of this README described; the interpreter now reads HATS trees.)
 
 ### 3. Foundation for Music DSL
 
@@ -42,6 +41,8 @@ While focused on sonification, this work explores patterns that could inform a f
 - The data join pattern for separating temporal structure from musical content
 
 ## Conceptual Mapping
+
+A design sketch of the correspondence. What is implemented is the five attribute names `time`, `pitch`, `duration`, `volume` and `timbre`; nothing maps `cx` or `fill` onto sound automatically.
 
 | D3/Visual Domain | Audio/Music Domain |
 |------------------|-------------------|
@@ -55,36 +56,34 @@ While focused on sonification, this work explores patterns that could inform a f
 | Parent/child hierarchy | Sequential/parallel composition |
 | Enter/Update/Exit | Sound onset/sustain/release |
 
-## Example Usage (Future)
+## Example
 
 ```purescript
--- This code works with both D3 and Music interpreters!
-sonifyData :: forall m sel. SelectionM sel m => Array Number -> m Unit
-sonifyData dataset = do
-  context <- select "audio"
+import Prelude
 
-  tones <- context
-    # renderData Tone dataset "tone"
-        (Just \d ->
-          [ time (\i _ -> i * 0.5)        -- Evenly spaced in time
-          , pitch (\_ d -> 200.0 + d * 10.0)  -- Map data to frequency
-          , duration (\_ _ -> 0.3)        -- 300ms notes
-          , volume (\_ d -> d / 100.0)    -- Map data to volume
-          , timbre (\_ _ -> "sine")       -- Pure sine wave
-          ])
-        Nothing
-        Nothing
+import Data.Array (mapWithIndex)
+import Data.Int (toNumber)
+import Effect (Effect)
+import Hylograph.HATS (Tree, ElementType(..), elem, forEach, staticNum, staticStr)
+import Hylograph.Music.Interpreter.WebAudio (initMusicContext, interpretAudio)
 
-  pure unit
+-- One note per datum: when it sounds, how high, how long.
+melody :: Array Number -> Tree
+melody values =
+  forEach "notes" Circle (mapWithIndex (\i v -> { i, v }) values) (show <<< _.i) \d ->
+    elem Circle
+      [ staticNum "time" (toNumber d.i * 0.4)
+      , staticNum "pitch" (220.0 + d.v * 20.0)
+      , staticNum "duration" 0.3
+      , staticStr "timbre" "sine"
+      ] []
 
--- Interpret as visualization
-main = do
-  runD3M $ sonifyData anscombeQuartet1
-
--- Interpret as sonification
-main = do
-  runMusicM $ sonifyData anscombeQuartet1
+-- Call from a click handler: browsers only start audio on a user gesture.
+play :: Effect Unit
+play = initMusicContext (interpretAudio (melody [ 4.0, 7.0, 5.0, 9.0 ]))
 ```
+
+The interpreter reads attribute *names*, so a tree written for the DOM (with `cx`, `cy`, `r`) plays as default notes until it is given `time` and `pitch`. Mapping visual attributes onto sound automatically, as in the table above, is not implemented.
 
 ## Anscombe's Quartet
 
@@ -112,18 +111,15 @@ The patterns that vision reveals spatially, hearing reveals temporally and spect
 ## Architecture
 
 ```
-hylograph-selection/              # Core tagless DSL (unchanged)
-  └── Hylograph/Internal/
-      └── Capabilities/Selection.purs  # SelectionM typeclass
+hylograph-selection/                   # HATS: the Tree type and its DOM interpreter
+  └── Hylograph/HATS.purs
 
-hylograph-music/                  # Audio interpreter (this package)
+hylograph-music/                       # this package
   └── Hylograph/Music/
-      ├── Interpreter/WebAudio.purs    # Implements SelectionM for sound
-      ├── Attributes.purs              # Audio attribute mappings
-      └── Internal/FFI.purs            # Web Audio API bindings
+      ├── Interpreter/WebAudio.purs    # interpretAudio :: Tree -> MusicM Unit
+      ├── Attributes.purs              # attribute helpers for the older typed-attribute API
+      └── Internal/FFI.purs            # Web Audio bindings (createAudioContext, scheduleNote)
 ```
-
-The `MusicSelection_` type represents scheduled audio events rather than DOM elements, but the operations are the same: select, join data, set attributes, handle enter/update/exit.
 
 ## Modules
 
@@ -149,26 +145,19 @@ This sonification work is distinct from but related to a potential music composi
 
 **Shared patterns:**
 - Typed data joins (structure + content)
-- Multiple interpreters (audio, notation, visualization, English)
-- Finally tagless architecture
+- Multiple interpreters of one description (audio, notation, visualization, English)
 - Separation of "what/when" (temporal structure) from "how" (sonic content)
 
 Both benefit from exploring how the join pattern works in the temporal/auditory domain.
 
 ## Status
 
-Early exploration. The basic package structure and type signatures exist, but the implementation is stub-only. Next steps:
-
-1. Implement basic Web Audio FFI bindings
-2. Implement `appendData` to schedule simple tones from data
-3. Create proof-of-concept demo sonifying a simple dataset
-4. Explore attribute mappings (which data dimensions map best to which sonic parameters?)
-5. Compare with D3 interpreter to identify shared abstractions
+Proof of concept. The Web Audio bindings work and are what the Anscombe demo uses. The tree interpreter (`interpretAudio`) compiles against the current HATS types and has no test and no demo that calls it. Enter/update/exit have no audio meaning yet.
 
 ## Part of Hylograph
 
 - **hylograph-music** - Audio interpreter (this package)
-- **hylograph-selection** - Core tagless DSL
+- **hylograph-selection** - HATS trees and DOM rendering
 - **hylograph-simulation** - Force simulation
 - **hylograph-graph** - Graph algorithms
 
